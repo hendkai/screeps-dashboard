@@ -47,44 +47,29 @@ class ScreepsDashboard {
         this.initCharts();
         this.initRoomVisualization();
         this.initMultiRoomManagement();
-        
-        // Check for API token linking after Firebase is ready
-        setTimeout(async () => {
-            await this.checkAndPromptApiTokenLink();
-            // Sync with Firestore if user is authenticated
-            await this.syncWithFirestore();
-        }, 2000);
-        
+
+        // Initialize API token and start updates
         if (this.api.getToken()) {
             this.startUpdating();
-            // Try to load a default room after a short delay
-            setTimeout(() => {
-                this.tryLoadDefaultRoom();
-            }, 1000);
-            // Try again after a longer delay in case the first attempt fails
-            setTimeout(() => {
-                this.tryLoadDefaultRoom();
-            }, 5000);
-            // Force load W26N53 for testing
-            setTimeout(() => {
-                console.log('Force loading W26N53 for testing...');
-                this.testRoomVisualization();
-            }, 3000);
+            // Load default room after first update
+            setTimeout(() => this.tryLoadDefaultRoom(), 2000);
         } else {
-            // Try to load API token from account first
-            setTimeout(async () => {
-                const loaded = await this.loadApiTokenFromAccount();
-                if (!loaded) {
-                    if (typeof openConfigModal === 'function') {
-                        openConfigModal();
-                    }
-                    this.addConsoleMessage('info', 'Please configure your API token to begin');
-                } else {
-                    // Start updating if token was loaded from account
-                    this.startUpdating();
-                }
-            }, 1000);
+            // Try to load API token from account
+            const loaded = await this.loadApiTokenFromAccount();
+            if (!loaded && typeof openConfigModal === 'function') {
+                openConfigModal();
+                this.addConsoleMessage('info', 'Please configure your API token to begin');
+            } else if (loaded) {
+                this.startUpdating();
+                setTimeout(() => this.tryLoadDefaultRoom(), 2000);
+            }
         }
+
+        // Initialize Firebase-related features after delay
+        setTimeout(async () => {
+            await this.checkAndPromptApiTokenLink();
+            await this.syncWithFirestore();
+        }, 1500);
     }
 
     setupEventListeners() {
@@ -108,90 +93,74 @@ class ScreepsDashboard {
         // Check if we're coming from login page (prevent redirect loop)
         const urlParams = new URLSearchParams(window.location.search);
         const fromLogin = urlParams.get('from') === 'login';
-        
+
         // Check if user is in demo mode
         const demoMode = localStorage.getItem('demoMode');
-        
-        // Wait for Firebase to be fully ready if it exists
+
+        // Check for valid authentication
         let hasValidAuth = false;
-        if (window.firebaseManager) {
+
+        // Check Firebase user if available
+        if (window.firebaseManager?.isInitialized) {
             try {
-                // Wait a bit longer for Firebase to be fully initialized
-                let retries = 0;
-                while (!window.firebaseManager.isInitialized && retries < 10) {
-                    console.log('Waiting for Firebase to initialize...');
-                    await new Promise(resolve => setTimeout(resolve, 200));
-                    retries++;
-                }
-                
-                if (window.firebaseManager.isInitialized) {
-                    const user = await window.firebaseManager.getCurrentUser();
-                    if (user) {
-                        console.log('Firebase user found:', user.email);
-                        // Try to load API key from Firebase
-                        const apiKey = await window.firebaseManager.getUserApiKey();
-                        if (apiKey) {
-                            localStorage.setItem('screepsApiToken', apiKey);
-                            hasValidAuth = true;
-                        }
+                const user = await window.firebaseManager.getCurrentUser();
+                if (user) {
+                    console.log('Firebase user found:', user.email);
+                    const apiKey = await window.firebaseManager.getUserApiKey();
+                    if (apiKey) {
+                        localStorage.setItem('screepsApiToken', apiKey);
+                        hasValidAuth = true;
                     }
-                } else {
-                    console.log('Firebase not fully initialized after waiting');
                 }
             } catch (error) {
                 console.log('Firebase auth check failed:', error);
             }
         }
-        
+
         // Check for stored token in localStorage
         const storedToken = localStorage.getItem('screepsApiToken');
         if (storedToken) {
             this.api.setToken(storedToken);
             hasValidAuth = true;
         }
-        
+
+        // Update form fields
         const token = this.api.getToken();
         const serverUrl = this.api.getServerUrl();
-        
+
         const tokenElement = document.getElementById('apiToken');
         if (token && tokenElement) {
             tokenElement.value = token;
         }
-        
+
         const serverUrlElement = document.getElementById('serverUrl');
         const customUrlElement = document.getElementById('customUrl');
         const customUrlGroup = document.getElementById('customUrlGroup');
-        
+
         if (serverUrl !== 'https://screeps.com/api/' && serverUrlElement) {
             serverUrlElement.value = 'custom';
             if (customUrlElement) customUrlElement.value = serverUrl;
             if (customUrlGroup) customUrlGroup.style.display = 'block';
         }
 
-        // Only redirect to login if no valid authentication found AND not coming from login
+        // Redirect to login if no valid authentication found
         if (!hasValidAuth && !demoMode && !token && !fromLogin) {
             console.log('No valid authentication found, redirecting to login...');
-            // Add a small delay to ensure all checks are complete
-            setTimeout(() => {
-                this.redirectToLogin();
-            }, 500);
+            setTimeout(() => this.redirectToLogin(), 500);
             return;
         }
-        
+
         // Clean up URL parameter if coming from login
         if (fromLogin) {
             window.history.replaceState({}, document.title, window.location.pathname);
         }
-        
+
         console.log('Authentication check complete:', {
             hasValidAuth,
             demoMode: !!demoMode,
-            token: !!token,
-            fromLogin,
-            firebaseInitialized: window.firebaseManager?.isInitialized,
-            firebaseUser: window.firebaseManager?.user?.email
+            hasToken: !!token,
+            fromLogin
         });
-        console.log('Valid authentication found, staying on dashboard');
     }
 
     redirectToLogin() {
@@ -201,151 +170,111 @@ class ScreepsDashboard {
     }
 
     destroyCharts() {
-        // Destroy existing charts to prevent "Canvas is already in use" error
+        // Destroy all charts tracked in this.charts object
         Object.keys(this.charts).forEach(chartKey => {
             if (this.charts[chartKey]) {
-                this.charts[chartKey].destroy();
+                try {
+                    this.charts[chartKey].destroy();
+                } catch (error) {
+                    console.warn(`Failed to destroy chart ${chartKey}:`, error);
+                }
                 this.charts[chartKey] = null;
             }
         });
     }
 
+    destroyCanvasChart(canvas) {
+        // Safely destroy any chart attached to a canvas element
+        if (!canvas) return;
+
+        const existingChart = Chart.getChart(canvas);
+        if (existingChart) {
+            try {
+                existingChart.destroy();
+            } catch (error) {
+                console.warn(`Failed to destroy chart on ${canvas.id}:`, error);
+            }
+        }
+    }
+
     initCharts() {
-        // Destroy existing charts first
-        this.destroyCharts();
-        
-        // Get canvas elements and set maximum dimensions
-        const energyCanvas = document.getElementById('energyChart');
-        const cpuCanvas = document.getElementById('cpuChart');
-        const creepsCanvas = document.getElementById('creepsChart');
-        const roomLevelCanvas = document.getElementById('roomLevelChart');
-        
-        // Historical chart canvases
-        const energyCanvasHistorical = document.getElementById('energyChartHistorical');
-        const cpuCanvasHistorical = document.getElementById('cpuChartHistorical');
-        const creepsCanvasHistorical = document.getElementById('creepsChartHistorical');
-        const roomEfficiencyCanvas = document.getElementById('roomEfficiencyChart');
-        
-        if (!energyCanvas || !cpuCanvas) {
-            console.warn('Chart canvases not found');
+        // Get all canvas elements
+        const canvasElements = {
+            energyChart: document.getElementById('energyChart'),
+            cpuChart: document.getElementById('cpuChart'),
+            creepsChart: document.getElementById('creepsChart'),
+            roomLevelChart: document.getElementById('roomLevelChart'),
+            energyChartHistorical: document.getElementById('energyChartHistorical'),
+            cpuChartHistorical: document.getElementById('cpuChartHistorical'),
+            creepsChartHistorical: document.getElementById('creepsChartHistorical'),
+            roomEfficiencyChart: document.getElementById('roomEfficiencyChart')
+        };
+
+        // Check required canvases
+        if (!canvasElements.energyChart || !canvasElements.cpuChart) {
+            console.warn('Required chart canvases not found');
             return;
         }
-        
-        // Check if canvases are already in use by checking for existing chart instances
-        const canvases = [
-            energyCanvas, cpuCanvas, creepsCanvas, roomLevelCanvas,
-            energyCanvasHistorical, cpuCanvasHistorical, creepsCanvasHistorical, roomEfficiencyCanvas
-        ].filter(c => c);
-        canvases.forEach(canvas => {
-            if (Chart.getChart(canvas)) {
-                console.log(`Destroying existing chart on ${canvas.id}`);
-                Chart.getChart(canvas).destroy();
-            }
-        });
-        
-        // Set maximum canvas dimensions to prevent size errors
+
+        // Destroy existing charts first (both tracked and untracked)
+        this.destroyCharts();
+        Object.values(canvasElements).forEach(canvas => this.destroyCanvasChart(canvas));
+
+        // Set maximum canvas dimensions
         const maxWidth = Math.min(800, window.innerWidth - 100);
         const maxHeight = 400;
-        
-        canvases.forEach(canvas => {
-            canvas.style.maxWidth = maxWidth + 'px';
-            canvas.style.maxHeight = maxHeight + 'px';
+
+        Object.values(canvasElements).forEach(canvas => {
+            if (canvas) {
+                canvas.style.maxWidth = maxWidth + 'px';
+                canvas.style.maxHeight = maxHeight + 'px';
+            }
         });
 
         try {
-            const energyCtx = energyCanvas.getContext('2d');
-            this.charts.energy = new Chart(energyCtx, {
-                type: 'line',
-                data: {
-                    labels: this.chartData.energy.labels,
-                    datasets: [{
-                        label: 'Energie',
-                        data: this.chartData.energy.data,
-                        borderColor: '#00ff88',
-                        backgroundColor: 'rgba(0, 255, 136, 0.1)',
-                        tension: 0.4,
-                        fill: true
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-                    animation: {
-                        duration: 0
+            // Create Energy Chart
+            if (canvasElements.energyChart) {
+                const energyCtx = canvasElements.energyChart.getContext('2d');
+                this.charts.energy = new Chart(energyCtx, {
+                    type: 'line',
+                    data: {
+                        labels: this.chartData.energy.labels,
+                        datasets: [{
+                            label: 'Energie',
+                            data: this.chartData.energy.data,
+                            borderColor: '#00ff88',
+                            backgroundColor: 'rgba(0, 255, 136, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        }]
                     },
-                    plugins: {
-                        legend: {
-                            labels: { color: '#00ff88' }
-                        }
-                    },
-                    scales: {
-                        x: {
-                            ticks: { 
-                                color: '#00ff88',
-                                maxTicksLimit: 10
-                            },
-                            grid: { color: '#333333' }
-                        },
-                        y: {
-                            ticks: { 
-                                color: '#00ff88',
-                                maxTicksLimit: 8
-                            },
-                            grid: { color: '#333333' }
-                        }
-                    }
-                }
-            });
+                    options: this.getChartOptions()
+                });
+            }
 
-            const cpuCtx = cpuCanvas.getContext('2d');
-            this.charts.cpu = new Chart(cpuCtx, {
-                type: 'line',
-                data: {
-                    labels: this.chartData.cpu.labels,
-                    datasets: [{
-                        label: 'CPU Verbrauch',
-                        data: this.chartData.cpu.data,
-                        borderColor: '#4ecdc4',
-                        backgroundColor: 'rgba(78, 205, 196, 0.1)',
-                        tension: 0.4,
-                        fill: true
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-                    animation: {
-                        duration: 0
+            // Create CPU Chart
+            if (canvasElements.cpuChart) {
+                const cpuCtx = canvasElements.cpuChart.getContext('2d');
+                this.charts.cpu = new Chart(cpuCtx, {
+                    type: 'line',
+                    data: {
+                        labels: this.chartData.cpu.labels,
+                        datasets: [{
+                            label: 'CPU Verbrauch',
+                            data: this.chartData.cpu.data,
+                            borderColor: '#4ecdc4',
+                            backgroundColor: 'rgba(78, 205, 196, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        }]
                     },
-                    plugins: {
-                        legend: {
-                            labels: { color: '#00ff88' }
-                        }
-                    },
-                    scales: {
-                        x: {
-                            ticks: { 
-                                color: '#00ff88',
-                                maxTicksLimit: 10
-                            },
-                            grid: { color: '#333333' }
-                        },
-                        y: {
-                            ticks: { 
-                                color: '#00ff88',
-                                maxTicksLimit: 8
-                            },
-                            grid: { color: '#333333' }
-                        }
-                    }
-                }
-            });
+                    options: this.getChartOptions()
+                });
+            }
 
-            // Creeps Chart (falls Canvas vorhanden)
-            if (creepsCanvas) {
-                const creepsCtx = creepsCanvas.getContext('2d');
+            // Create Creeps Chart
+            if (canvasElements.creepsChart) {
+                const creepsCtx = canvasElements.creepsChart.getContext('2d');
                 this.charts.creeps = new Chart(creepsCtx, {
                     type: 'bar',
                     data: {
@@ -358,31 +287,13 @@ class ScreepsDashboard {
                             borderWidth: 2
                         }]
                     },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-                        animation: { duration: 0 },
-                        plugins: {
-                            legend: { labels: { color: '#00ff88' } }
-                        },
-                        scales: {
-                            x: {
-                                ticks: { color: '#00ff88', maxTicksLimit: 10 },
-                                grid: { color: '#333333' }
-                            },
-                            y: {
-                                ticks: { color: '#00ff88', maxTicksLimit: 8 },
-                                grid: { color: '#333333' }
-                            }
-                        }
-                    }
+                    options: this.getChartOptions()
                 });
             }
 
-            // Room Level Chart (falls Canvas vorhanden)
-            if (roomLevelCanvas) {
-                const roomLevelCtx = roomLevelCanvas.getContext('2d');
+            // Create Room Level Chart
+            if (canvasElements.roomLevelChart) {
+                const roomLevelCtx = canvasElements.roomLevelChart.getContext('2d');
                 this.charts.roomLevel = new Chart(roomLevelCtx, {
                     type: 'doughnut',
                     data: {
@@ -514,6 +425,34 @@ class ScreepsDashboard {
         }
     }
 
+    getChartOptions() {
+        return {
+            responsive: true,
+            maintainAspectRatio: false,
+            devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+            animation: { duration: 0 },
+            plugins: {
+                legend: { labels: { color: '#00ff88' } }
+            },
+            scales: {
+                x: {
+                    ticks: {
+                        color: '#00ff88',
+                        maxTicksLimit: 10
+                    },
+                    grid: { color: '#333333' }
+                },
+                y: {
+                    ticks: {
+                        color: '#00ff88',
+                        maxTicksLimit: 8
+                    },
+                    grid: { color: '#333333' }
+                }
+            }
+        };
+    }
+
     getHistoricalChartOptions() {
         return {
             responsive: true,
@@ -525,14 +464,14 @@ class ScreepsDashboard {
             },
             scales: {
                 x: {
-                    ticks: { 
+                    ticks: {
                         color: '#00ff88',
                         maxTicksLimit: 12
                     },
                     grid: { color: '#333333' }
                 },
                 y: {
-                    ticks: { 
+                    ticks: {
                         color: '#00ff88',
                         maxTicksLimit: 8
                     },

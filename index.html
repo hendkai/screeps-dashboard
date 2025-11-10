@@ -922,9 +922,6 @@
                 <button id="showHistoryBtn" class="btn-primary" onclick="showHistoricalData()">
                     <i class="fas fa-history"></i> Show History
                 </button>
-                <button id="logoutBtn" class="btn-secondary" onclick="logout()" style="background: #f44336;">
-                    <i class="fas fa-sign-out-alt"></i> Logout
-                </button>
             </div>
 
             <!-- Room Map Container -->
@@ -1074,18 +1071,6 @@
     <script src="screeps-api.js?v=1.1"></script>
     <script src="dashboard.js?v=1.1"></script>
     <script>
-        // Clear any cached state on page load
-        console.log('Clearing cached state...');
-        
-        // Force clear any stale localStorage flags
-        const currentTime = Date.now();
-        const lastClear = localStorage.getItem('lastStateClear');
-        if (!lastClear || (currentTime - parseInt(lastClear)) > 60000) { // Clear every minute
-            console.log('Clearing stale localStorage state');
-            localStorage.removeItem('hasEncryptedApiToken');
-            localStorage.setItem('lastStateClear', currentTime.toString());
-        }
-        
         // Global dashboard variable on window object
         window.dashboard = window.dashboard || null;
         let isInitialized = false;
@@ -1099,6 +1084,50 @@
             document.getElementById('configModal').classList.remove('show');
         }
 
+        // Helper function to wait for Firebase with timeout
+        async function waitForFirebase(timeoutMs = 2000) {
+            if (!window.firebaseManager) return false;
+
+            console.log('Initializing Firebase...');
+            await window.firebaseManager.init();
+
+            const startTime = Date.now();
+            while (!window.firebaseManager.isInitialized && (Date.now() - startTime) < timeoutMs) {
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+
+            if (window.firebaseManager.isInitialized) {
+                console.log('Firebase fully initialized and ready');
+                return true;
+            } else {
+                console.warn('Firebase initialization timeout');
+                return false;
+            }
+        }
+
+        // Handle API key loading
+        async function handleApiKeyLoading(user) {
+            if (!user || !window.dashboard) return;
+
+            try {
+                const hasApiKey = await window.firebaseManager.hasApiKey();
+                if (hasApiKey && !window.dashboard.api.getToken()) {
+                    console.log('User has encrypted API key, prompting for master password...');
+
+                    const apiKey = await window.firebaseManager.promptForMasterPasswordAndLoadApiKey();
+                    if (apiKey) {
+                        window.dashboard.api.setToken(apiKey);
+                        window.dashboard.addConsoleMessage('success', 'API-Schlüssel erfolgreich geladen');
+                        window.dashboard.startUpdating();
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to load API key:', error);
+                window.dashboard.addConsoleMessage('error', 'Fehler beim Laden des API-Schlüssels: ' + error.message);
+                setTimeout(() => openConfigModal(), 1000);
+            }
+        }
+
         // Initialize dashboard when page loads
         document.addEventListener('DOMContentLoaded', async () => {
             // Prevent multiple initializations
@@ -1109,97 +1138,54 @@
 
             try {
                 console.log('Initializing dashboard...');
-                
-                // Initialize Firebase first and wait for it to be fully ready
-                if (window.firebaseManager) {
-                    console.log('Initializing Firebase...');
-                    await window.firebaseManager.init();
-                    
-                    // Wait a bit more to ensure Firebase is fully ready
-                    let retries = 0;
-                    while (!window.firebaseManager.isInitialized && retries < 20) {
-                        console.log('Waiting for Firebase to be fully ready...');
-                        await new Promise(resolve => setTimeout(resolve, 100));
-                        retries++;
-                    }
-                    
-                    if (window.firebaseManager.isInitialized) {
-                        console.log('Firebase fully initialized and ready');
-                    } else {
-                        console.warn('Firebase initialization timeout');
-                    }
-                }
-                
+
+                // Initialize Firebase first
+                await waitForFirebase();
+
+                // Create and initialize dashboard
                 window.dashboard = new ScreepsDashboard();
-                await window.dashboard.init(); // Call async init
+                await window.dashboard.init();
                 isInitialized = true;
                 console.log('Dashboard initialized successfully');
-                
-                // Setup form event listener AFTER dashboard is initialized
+
+                // Setup form handlers and update UI
                 setupFormHandlers();
-                
-                // Update user info
                 updateUserInfo();
-                
-                // Setup Firebase auth listener after Firebase is ready
-                if (window.firebaseManager && window.firebaseManager.auth) {
+
+                // Setup Firebase auth listener
+                if (window.firebaseManager?.auth) {
                     window.firebaseManager.auth.onAuthStateChanged(async (user) => {
                         console.log('Firebase auth state changed:', user?.email);
-                        setTimeout(updateUserInfo, 100);
-                        
-                        // If user is logged in, check for API key and prompt for password
-                        if (user && window.dashboard) {
-                            try {
-                                const hasApiKey = await window.firebaseManager.hasApiKey();
-                                if (hasApiKey && !window.dashboard.api.getToken()) {
-                                    // User has encrypted API key but it's not loaded yet
-                                    console.log('User has encrypted API key, prompting for master password...');
-                                    
-                                    setTimeout(async () => {
-                                        try {
-                                            const apiKey = await window.firebaseManager.promptForMasterPasswordAndLoadApiKey();
-                                            if (apiKey) {
-                                                window.dashboard.api.setToken(apiKey);
-                                                window.dashboard.addConsoleMessage('success', 'API-Schlüssel erfolgreich geladen');
-                                                window.dashboard.startUpdating();
-                                            }
-                                        } catch (error) {
-                                            console.error('Failed to load API key:', error);
-                                            window.dashboard.addConsoleMessage('error', 'Fehler beim Laden des API-Schlüssels: ' + error.message);
-                                            // Show config modal as fallback
-                                            setTimeout(() => openConfigModal(), 1000);
-                                        }
-                                    }, 1000); // Give dashboard time to fully initialize
-                                }
-                            } catch (error) {
-                                console.error('Error checking API key:', error);
-                            }
+                        updateUserInfo();
+
+                        // Handle API key loading with a small delay to ensure dashboard is ready
+                        if (user) {
+                            setTimeout(() => handleApiKeyLoading(user), 500);
                         }
                     });
                 }
-                
+
                 // Add debug button for cache clearing
                 addDebugButton();
-                
+
                 // Update user info periodically
-                setInterval(updateUserInfo, 3000); // Update every 3 seconds
-                
+                setInterval(updateUserInfo, 3000);
+
             } catch (error) {
                 console.error('Failed to initialize dashboard:', error);
                 isInitialized = false;
             }
         });
 
-                 function logout() {
+         function logout() {
              console.log('Logging out and clearing all data...');
-             
+
              // Clear stored data
              localStorage.removeItem('screepsApiToken');
              localStorage.removeItem('demoMode');
              localStorage.removeItem('screepsHistoricalData');
              localStorage.removeItem('hasEncryptedApiToken');
-             localStorage.removeItem('lastStateClear');
-             
+
              // Clear session storage
              sessionStorage.clear();
              
