@@ -2,7 +2,7 @@
 class ScreepsDashboard {
     constructor() {
         this.api = new ScreepsAPI();
-        this.updateInterval = 5000;
+        this.updateInterval = 60000; // 60 seconds - respects Screeps API rate limit (~120 req/hour)
         this.intervalId = null;
         this.charts = {};
         this.chartData = {
@@ -1752,12 +1752,12 @@ class ScreepsDashboard {
             // Or restore from internal state
             roomSelect.value = this.roomVisualization.selectedRoom;
         } else if (rooms.length > 0 && !this.roomVisualization.selectedRoom) {
-            // Only auto-select first room if nothing is selected yet
+            // Auto-select first room if nothing is selected yet
             const firstRoom = rooms[0];
             roomSelect.value = firstRoom;
-            console.log(`🎯 Auto-selecting first room: ${firstRoom}`);
-            // Don't call selectRoom automatically - let user click
-            // this.selectRoom(firstRoom);
+            console.log(`🎯 Auto-selecting and loading first room: ${firstRoom}`);
+            // Automatically load the room data
+            this.selectRoom(firstRoom);
         }
 
         console.log(`📋 Room selector updated: ${rooms.length} rooms available`);
