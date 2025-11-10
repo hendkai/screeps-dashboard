@@ -39,7 +39,7 @@ class ScreepsAPI {
             'user/overview',
             'user/rooms',
             'user/creeps',
-            'user/structures',
+            // 'user/structures', // Does not exist in Screeps API
             'user/stats',
             'game/room-objects',
             'game/room-terrain',
@@ -205,18 +205,12 @@ class ScreepsAPI {
         }
     }
 
+    // Note: user/structures endpoint does not exist in Screeps API
+    // Structure data can be obtained from getUserRooms() or getRoomObjects() instead
     async getUserStructures() {
-        try {
-            const structures = await this.request("user/structures").catch(() => null);
-            if (structures) {
-                console.log('Structures from user/structures:', structures);
-                return structures;
-            }
-            return null;
-        } catch (error) {
-            console.warn('Failed to get structures data:', error);
-            return null;
-        }
+        // Deprecated: This endpoint does not exist in the Screeps API and causes 404 errors
+        console.warn('getUserStructures() is deprecated - use getUserRooms() or getRoomObjects() instead');
+        return null;
     }
 
 
@@ -455,22 +449,21 @@ class ScreepsAPI {
             console.log('Fetching game stats...');
             
             // Hole alle verfügbaren Daten parallel (inklusive Memory für CPU-Daten)
-            const [userInfo, rooms, overview, userStats, userCreeps, userStructures, memory] = await Promise.all([
+            // Note: user/structures endpoint does not exist in Screeps API (causes 404)
+            const [userInfo, rooms, overview, userStats, userCreeps, memory] = await Promise.all([
                 this.getUserInfo(),
                 this.getUserRooms(),
                 this.getOverview().catch(e => { console.warn('Overview API failed:', e); return null; }),
                 this.getUserStats().catch(e => { console.warn('User stats API failed:', e); return null; }),
                 this.getUserCreeps().catch(e => { console.warn('User creeps API failed:', e); return null; }),
-                this.getUserStructures().catch(e => { console.warn('User structures API failed:', e); return null; }),
                 this.getMemory().catch(e => { console.warn('Memory API failed:', e); return null; })
             ]);
-            
+
             console.log('User info:', userInfo);
             console.log('Rooms data:', rooms);
             console.log('Overview data:', overview);
             console.log('User stats:', userStats);
             console.log('User creeps:', userCreeps);
-            console.log('User structures:', userStructures);
             console.log('Memory data:', memory);
             
             let totalEnergy = 0;
