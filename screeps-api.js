@@ -580,6 +580,9 @@ class ScreepsAPI {
                 this.getMemory().catch(e => { console.warn('Memory API failed:', e); return null; })
             ]);
 
+            // userStructures is not fetched because the endpoint doesn't exist
+            const userStructures = null;
+
             console.log('User info:', userInfo);
             console.log('Rooms data:', rooms);
             console.log('Overview data:', overview);

@@ -1214,9 +1214,9 @@
           function updateUserInfo() {
               const currentUserSpan = document.getElementById('currentUser');
               const logoutButton = document.querySelector('button[onclick="logout()"]');
-              
+
               if (!currentUserSpan) {
-                  console.warn('currentUser element not found');
+                  // Element not yet loaded, will retry
                   return;
               }
               
