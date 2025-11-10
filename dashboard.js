@@ -2668,7 +2668,7 @@ class ScreepsDashboard {
 }
 
 // Globale Debug-Funktionen
-global.debugCpu = function() {
+window.debugCpu = function() {
     if (window.dashboard) {
         window.dashboard.debugCpuData();
     } else {
@@ -2676,7 +2676,7 @@ global.debugCpu = function() {
     }
 };
 
-global.debugCpuDetailed = function() {
+window.debugCpuDetailed = function() {
     if (window.dashboard) {
         window.dashboard.debugCpuDetailed();
     } else {
@@ -2685,7 +2685,7 @@ global.debugCpuDetailed = function() {
 };
 
 // NEUE DEBUG-FUNKTIONEN FÜR CHART-MODI
-global.testChartModes = function() {
+window.testChartModes = function() {
     if (window.dashboard) {
         console.log('🧪 Testing Chart Mode Switching...');
         console.log('Current mode:', window.dashboard.currentChartMode);
@@ -2711,7 +2711,7 @@ global.testChartModes = function() {
     }
 };
 
-global.loadHistoricalData = function() {
+window.loadHistoricalData = function() {
     if (window.dashboard) {
         console.log('📥 Loading historical chart data...');
         window.dashboard.loadHistoricalChartData();
@@ -2720,7 +2720,7 @@ global.loadHistoricalData = function() {
     }
 };
 
-global.showChartInfo = function() {
+window.showChartInfo = function() {
     if (window.dashboard) {
         console.log('📊 Chart Information:');
         console.log('Current mode:', window.dashboard.currentChartMode);
@@ -2741,7 +2741,7 @@ global.showChartInfo = function() {
     }
 };
 
-global.testCpuFix = function() {
+window.testCpuFix = function() {
     console.log('🧪 Testing CPU fix...');
     if (window.dashboard && window.dashboard.api) {
         window.dashboard.api.getGameStats().then(stats => {
@@ -2765,7 +2765,7 @@ global.testCpuFix = function() {
 };
 
 // Schnelle CPU-Analyse
-global.quickCpuCheck = function() {
+window.quickCpuCheck = function() {
     console.log('⚡ Quick CPU Check...');
     if (window.dashboard && window.dashboard.lastStats) {
         const stats = window.dashboard.lastStats;
