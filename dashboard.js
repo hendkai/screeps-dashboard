@@ -707,9 +707,9 @@ class ScreepsDashboard {
     updateRoomsDisplay(roomsData) {
         const roomsList = document.getElementById('roomsList');
         if (!roomsList || !roomsData) return;
-        
+
         roomsList.innerHTML = '';
-        
+
         if (roomsData.length === 0) {
             const li = document.createElement('li');
             li.className = 'data-item';
@@ -717,7 +717,11 @@ class ScreepsDashboard {
             roomsList.appendChild(li);
             return;
         }
-        
+
+        // Extract room names and update the room selector dropdown
+        const roomNames = roomsData.map(room => room.name);
+        this.updateRoomSelector(roomNames);
+
         roomsData.forEach(room => {
             const li = document.createElement('li');
             li.className = 'data-item';
@@ -1685,10 +1689,13 @@ class ScreepsDashboard {
     updateRoomSelector(rooms) {
         const roomSelect = document.getElementById('roomSelect');
         if (!roomSelect) return;
-        
-        // Clear existing options except the first one
+
+        // Remember currently selected room
+        const currentSelection = roomSelect.value;
+
+        // Clear existing options
         roomSelect.innerHTML = '<option value="">Select room...</option>';
-        
+
         // Add room options
         rooms.forEach(roomName => {
             const option = document.createElement('option');
@@ -1696,9 +1703,15 @@ class ScreepsDashboard {
             option.textContent = roomName;
             roomSelect.appendChild(option);
         });
-        
-        // Automatically select and load the first room if available
-        if (rooms.length > 0 && !this.roomVisualization.selectedRoom) {
+
+        // Restore previous selection if it's still valid
+        if (currentSelection && rooms.includes(currentSelection)) {
+            roomSelect.value = currentSelection;
+        } else if (this.roomVisualization.selectedRoom && rooms.includes(this.roomVisualization.selectedRoom)) {
+            // Or restore from internal state
+            roomSelect.value = this.roomVisualization.selectedRoom;
+        } else if (rooms.length > 0 && !this.roomVisualization.selectedRoom) {
+            // Only auto-select first room if nothing is selected yet
             const firstRoom = rooms[0];
             roomSelect.value = firstRoom;
             this.selectRoom(firstRoom);
