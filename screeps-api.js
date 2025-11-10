@@ -57,7 +57,26 @@ class ScreepsAPI {
 
         // Add shard parameter if available and endpoint needs it
         let finalEndpoint = endpoint;
-        if (this.shard && this.needsShardParameter(endpoint)) {
+        if (this.needsShardParameter(endpoint)) {
+            // Ensure we have a shard before making the request
+            if (!this.shard) {
+                console.warn(`No shard set for endpoint ${endpoint}, attempting to fetch user info first`);
+                try {
+                    // Try to get user info to detect shard (avoid infinite loop by checking endpoint)
+                    if (endpoint !== 'auth/me') {
+                        await this.getUserInfo();
+                    }
+                } catch (e) {
+                    console.error('Failed to auto-detect shard:', e);
+                }
+
+                // If still no shard after attempt, use default
+                if (!this.shard) {
+                    console.warn('Using default shard: shard3');
+                    this.shard = 'shard3';
+                }
+            }
+
             const separator = endpoint.includes('?') ? '&' : '?';
             finalEndpoint = `${endpoint}${separator}shard=${this.shard}`;
         }
@@ -89,28 +108,51 @@ class ScreepsAPI {
             return data;
         } catch (error) {
             console.error("API Request failed:", error);
-            
+
             // Handle CORS errors with helpful message
             if (error.message.includes('NetworkError') || error.message.includes('CORS') || error.message.includes('Failed to fetch')) {
                 throw new Error('CORS-Problem: Direkte API-Anfragen blockiert. Lösung: Installiere eine CORS-Browser-Extension (z.B. "CORS Unblock" für Chrome oder "CORS Everywhere" für Firefox) oder verwende einen anderen Browser.');
             }
-            
+
             throw error;
         }
     }
 
     async getUserInfo() {
         const userInfo = await this.request("auth/me");
-        
-        // Auto-detect shard from user info
-        if (userInfo && userInfo.cpuShard && !this.shard) {
-            const shards = Object.keys(userInfo.cpuShard);
-            if (shards.length > 0) {
-                this.shard = shards[0]; // Use first available shard
-                console.log(`Auto-detected shard: ${this.shard}`);
+
+        // Auto-detect shard from user info with multiple strategies
+        if (!this.shard && userInfo) {
+            // Strategy 1: Check cpuShard property
+            if (userInfo.cpuShard && typeof userInfo.cpuShard === 'object') {
+                const shards = Object.keys(userInfo.cpuShard);
+                if (shards.length > 0) {
+                    this.shard = shards[0];
+                    console.log(`Auto-detected shard from cpuShard: ${this.shard}`);
+                }
+            }
+
+            // Strategy 2: Check shards array
+            if (!this.shard && userInfo.shards && Array.isArray(userInfo.shards)) {
+                if (userInfo.shards.length > 0) {
+                    this.shard = userInfo.shards[0];
+                    console.log(`Auto-detected shard from shards array: ${this.shard}`);
+                }
+            }
+
+            // Strategy 3: Check lastUsedShard
+            if (!this.shard && userInfo.lastUsedShard) {
+                this.shard = userInfo.lastUsedShard;
+                console.log(`Auto-detected shard from lastUsedShard: ${this.shard}`);
+            }
+
+            // Fallback: Use default shard3
+            if (!this.shard) {
+                this.shard = 'shard3';
+                console.warn('Could not auto-detect shard, defaulting to: shard3');
             }
         }
-        
+
         return userInfo;
     }
 

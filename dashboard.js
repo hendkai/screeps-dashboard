@@ -939,11 +939,15 @@ class ScreepsDashboard {
     }
 
     async selectRoom(roomName) {
-        if (!roomName) return;
-        
+        // Validate room name
+        if (!roomName || roomName === '' || roomName === 'undefined' || roomName === 'null') {
+            console.warn('Invalid room name:', roomName);
+            return;
+        }
+
         this.roomVisualization.selectedRoom = roomName;
         this.addConsoleMessage('info', `Lade Raum ${roomName}...`);
-        
+
         try {
             console.log(`Loading room data for ${roomName}...`);
             
