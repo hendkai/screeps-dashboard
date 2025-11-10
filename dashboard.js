@@ -2,7 +2,7 @@
 class ScreepsDashboard {
     constructor() {
         this.api = new ScreepsAPI();
-        this.updateInterval = 5000;
+        this.updateInterval = 60000; // 60 seconds - respects Screeps API rate limit (~120 req/hour)
         this.intervalId = null;
         this.charts = {};
         this.chartData = {
