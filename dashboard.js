@@ -939,11 +939,15 @@ class ScreepsDashboard {
     }
 
     async selectRoom(roomName) {
-        if (!roomName) return;
-        
+        // Validate room name
+        if (!roomName || roomName === '' || roomName === 'undefined' || roomName === 'null') {
+            console.warn('Invalid room name:', roomName);
+            return;
+        }
+
         this.roomVisualization.selectedRoom = roomName;
         this.addConsoleMessage('info', `Lade Raum ${roomName}...`);
-        
+
         try {
             console.log(`Loading room data for ${roomName}...`);
             
@@ -1030,37 +1034,59 @@ class ScreepsDashboard {
     }
 
     drawRoomMap() {
-        console.log('drawRoomMap called');
+        console.log('🗺️ drawRoomMap called');
         console.log('Canvas context:', this.roomVisualization.ctx);
         console.log('Room data:', this.roomVisualization.roomData);
-        
-        if (!this.roomVisualization.ctx || !this.roomVisualization.roomData) {
-            console.warn('Missing canvas context or room data');
+
+        if (!this.roomVisualization.ctx) {
+            console.error('❌ No canvas context - canvas not initialized!');
+            this.addConsoleMessage('error', 'Canvas nicht initialisiert');
             return;
         }
-        
+
+        if (!this.roomVisualization.roomData) {
+            console.warn('⚠️ No room data - draw placeholder');
+            // Draw placeholder
+            const ctx = this.roomVisualization.ctx;
+            const canvas = this.roomVisualization.canvas;
+            ctx.fillStyle = '#1a1a1a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#00ff88';
+            ctx.font = '20px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('Wähle einen Raum aus dem Dropdown', canvas.width / 2, canvas.height / 2);
+            return;
+        }
+
         const ctx = this.roomVisualization.ctx;
         const canvas = this.roomVisualization.canvas;
         const roomData = this.roomVisualization.roomData;
-        
-        console.log(`Drawing room map for ${roomData.name}`);
-        console.log(`Canvas size: ${canvas.width}x${canvas.height}`);
-        
+
+        console.log(`🎨 Drawing room map for: ${roomData.name}`);
+        console.log(`📐 Canvas size: ${canvas.width}x${canvas.height}`);
+        console.log(`🗺️ Terrain data:`, typeof roomData.terrain, roomData.terrain?.length);
+        console.log(`🏗️ Objects:`, roomData.objects?.length || 0);
+
         // Clear canvas
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        
+
         const cellSize = 10; // 50x50 room = 500px canvas
-        
+
         // Draw a background first to ensure something is visible
         ctx.fillStyle = '#1a1a1a';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        
+
         // Draw terrain
-        if (roomData.terrain && roomData.terrain.length > 0) {
-            console.log(`Drawing terrain with ${roomData.terrain.length} cells`);
-            this.drawTerrain(ctx, roomData.terrain, cellSize);
+        if (roomData.terrain && (typeof roomData.terrain === 'string' || roomData.terrain.length > 0)) {
+            console.log(`✅ Drawing terrain (${typeof roomData.terrain}, length: ${roomData.terrain.length})`);
+            try {
+                this.drawTerrain(ctx, roomData.terrain, cellSize);
+            } catch (error) {
+                console.error('❌ Error drawing terrain:', error);
+                this.addConsoleMessage('error', 'Fehler beim Zeichnen des Terrains: ' + error.message);
+            }
         } else {
-            console.log('No terrain data, drawing default grid');
+            console.warn('⚠️ No terrain data, drawing default grid');
             // Draw a basic grid pattern if no terrain
             ctx.fillStyle = '#2a2a2a';
             for (let y = 0; y < 50; y++) {
@@ -1069,19 +1095,30 @@ class ScreepsDashboard {
                 }
             }
         }
-        
+
         // Draw structures and objects
         if (roomData.objects && roomData.objects.length > 0) {
-            console.log(`Drawing ${roomData.objects.length} objects`);
-            this.drawRoomObjects(ctx, roomData.objects, cellSize);
+            console.log(`✅ Drawing ${roomData.objects.length} objects`);
+            try {
+                this.drawRoomObjects(ctx, roomData.objects, cellSize);
+            } catch (error) {
+                console.error('❌ Error drawing objects:', error);
+                this.addConsoleMessage('error', 'Fehler beim Zeichnen der Objekte: ' + error.message);
+            }
         } else {
-            console.log('No objects to draw');
+            console.warn('⚠️ No objects to draw');
         }
-        
+
         // Draw grid
         this.drawGrid(ctx, cellSize);
-        
-        console.log('Room map drawing completed');
+
+        // Draw room name in corner
+        ctx.fillStyle = '#00ff88';
+        ctx.font = '14px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(roomData.name || 'Unknown Room', 10, 20);
+
+        console.log('✅ Room map drawing completed');
     }
 
     drawTerrain(ctx, terrain, cellSize) {
@@ -1714,9 +1751,13 @@ class ScreepsDashboard {
             // Only auto-select first room if nothing is selected yet
             const firstRoom = rooms[0];
             roomSelect.value = firstRoom;
-            this.selectRoom(firstRoom);
-            this.addConsoleMessage('info', `Automatically selected room ${firstRoom}`);
+            console.log(`🎯 Auto-selecting first room: ${firstRoom}`);
+            // Don't call selectRoom automatically - let user click
+            // this.selectRoom(firstRoom);
         }
+
+        console.log(`📋 Room selector updated: ${rooms.length} rooms available`);
+        console.log(`✅ Current selection: ${roomSelect.value || 'none'}`);
     }
 
     updateRoomComparison(roomsData) {

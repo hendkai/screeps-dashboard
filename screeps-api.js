@@ -1,10 +1,29 @@
 class ScreepsAPI {
     constructor() {
-        // Direct connection to Screeps API (GitHub Pages compatible)
+        // Proxy URL (set this to your Vercel/Netlify deployment)
+        // Leave empty to use direct connection (requires CORS extension)
+        this.proxyUrl = localStorage.getItem("screeps_proxy_url") || "";
+
+        // Direct connection to Screeps API (fallback)
         this.baseUrl = "https://screeps.com/api/";
         this.token = null;
         this.isConnected = false;
         this.shard = null; // Will be auto-detected from user info
+    }
+
+    setProxyUrl(url) {
+        // Set proxy URL (e.g., "https://your-app.vercel.app/api/screeps-proxy")
+        this.proxyUrl = url;
+        localStorage.setItem("screeps_proxy_url", url);
+        console.log('Proxy URL set to:', url);
+    }
+
+    getProxyUrl() {
+        return this.proxyUrl;
+    }
+
+    useProxy() {
+        return !!this.proxyUrl && this.proxyUrl.length > 0;
     }
 
     setToken(token) {
@@ -39,7 +58,7 @@ class ScreepsAPI {
             'user/overview',
             'user/rooms',
             'user/creeps',
-            'user/structures',
+            // 'user/structures', // Does not exist in Screeps API
             'user/stats',
             'game/room-objects',
             'game/room-terrain',
@@ -57,9 +76,86 @@ class ScreepsAPI {
 
         // Add shard parameter if available and endpoint needs it
         let finalEndpoint = endpoint;
-        if (this.shard && this.needsShardParameter(endpoint)) {
+        let shardParam = null;
+
+        if (this.needsShardParameter(endpoint)) {
+            // Ensure we have a shard before making the request
+            if (!this.shard) {
+                console.warn(`No shard set for endpoint ${endpoint}, attempting to fetch user info first`);
+                try {
+                    // Try to get user info to detect shard (avoid infinite loop by checking endpoint)
+                    if (endpoint !== 'auth/me') {
+                        await this.getUserInfo();
+                    }
+                } catch (e) {
+                    console.error('Failed to auto-detect shard:', e);
+                }
+
+                // If still no shard after attempt, use default
+                if (!this.shard) {
+                    console.warn('Using default shard: shard3');
+                    this.shard = 'shard3';
+                }
+            }
+
+            shardParam = this.shard;
+        }
+
+        // Use proxy if configured, otherwise direct connection
+        if (this.useProxy()) {
+            return await this.requestViaProxy(finalEndpoint, shardParam, options);
+        } else {
+            return await this.requestDirect(finalEndpoint, shardParam, options);
+        }
+    }
+
+    async requestViaProxy(endpoint, shard, options = {}) {
+        const token = this.getToken();
+
+        // Build proxy URL with query parameters
+        let proxyUrl = this.proxyUrl;
+        const params = new URLSearchParams({ endpoint });
+        if (shard) params.append('shard', shard);
+        proxyUrl += '?' + params.toString();
+
+        const headers = {
+            "X-Token": token,
+            "Content-Type": "application/json",
+            ...options.headers
+        };
+
+        try {
+            console.log(`📡 Proxy request: ${endpoint}${shard ? ' (shard: ' + shard + ')' : ''}`);
+
+            const response = await fetch(proxyUrl, {
+                ...options,
+                headers,
+            });
+
+            if (!response.ok) {
+                throw new Error(`Proxy Error: ${response.status} ${response.statusText}`);
+            }
+
+            const data = await response.json();
+            if (data.error) {
+                throw new Error(data.error);
+            }
+
+            return data;
+        } catch (error) {
+            console.error("Proxy request failed:", error);
+            throw error;
+        }
+    }
+
+    async requestDirect(endpoint, shard, options = {}) {
+        const token = this.getToken();
+
+        // Add shard to endpoint if needed
+        let finalEndpoint = endpoint;
+        if (shard) {
             const separator = endpoint.includes('?') ? '&' : '?';
-            finalEndpoint = `${endpoint}${separator}shard=${this.shard}`;
+            finalEndpoint = `${endpoint}${separator}shard=${shard}`;
         }
 
         const url = this.baseUrl + finalEndpoint;
@@ -70,6 +166,8 @@ class ScreepsAPI {
         };
 
         try {
+            console.log(`🌐 Direct request: ${finalEndpoint}`);
+
             const response = await fetch(url, {
                 ...options,
                 headers,
@@ -88,29 +186,52 @@ class ScreepsAPI {
 
             return data;
         } catch (error) {
-            console.error("API Request failed:", error);
-            
+            console.error("Direct API request failed:", error);
+
             // Handle CORS errors with helpful message
             if (error.message.includes('NetworkError') || error.message.includes('CORS') || error.message.includes('Failed to fetch')) {
-                throw new Error('CORS-Problem: Direkte API-Anfragen blockiert. Lösung: Installiere eine CORS-Browser-Extension (z.B. "CORS Unblock" für Chrome oder "CORS Everywhere" für Firefox) oder verwende einen anderen Browser.');
+                throw new Error('CORS-Problem: Direkte API-Anfragen blockiert. Lösung: (1) Deploy Proxy zu Vercel/Netlify und konfiguriere Proxy-URL, ODER (2) Installiere CORS-Browser-Extension.');
             }
-            
+
             throw error;
         }
     }
 
     async getUserInfo() {
         const userInfo = await this.request("auth/me");
-        
-        // Auto-detect shard from user info
-        if (userInfo && userInfo.cpuShard && !this.shard) {
-            const shards = Object.keys(userInfo.cpuShard);
-            if (shards.length > 0) {
-                this.shard = shards[0]; // Use first available shard
-                console.log(`Auto-detected shard: ${this.shard}`);
+
+        // Auto-detect shard from user info with multiple strategies
+        if (!this.shard && userInfo) {
+            // Strategy 1: Check cpuShard property
+            if (userInfo.cpuShard && typeof userInfo.cpuShard === 'object') {
+                const shards = Object.keys(userInfo.cpuShard);
+                if (shards.length > 0) {
+                    this.shard = shards[0];
+                    console.log(`Auto-detected shard from cpuShard: ${this.shard}`);
+                }
+            }
+
+            // Strategy 2: Check shards array
+            if (!this.shard && userInfo.shards && Array.isArray(userInfo.shards)) {
+                if (userInfo.shards.length > 0) {
+                    this.shard = userInfo.shards[0];
+                    console.log(`Auto-detected shard from shards array: ${this.shard}`);
+                }
+            }
+
+            // Strategy 3: Check lastUsedShard
+            if (!this.shard && userInfo.lastUsedShard) {
+                this.shard = userInfo.lastUsedShard;
+                console.log(`Auto-detected shard from lastUsedShard: ${this.shard}`);
+            }
+
+            // Fallback: Use default shard3
+            if (!this.shard) {
+                this.shard = 'shard3';
+                console.warn('Could not auto-detect shard, defaulting to: shard3');
             }
         }
-        
+
         return userInfo;
     }
 
@@ -205,18 +326,12 @@ class ScreepsAPI {
         }
     }
 
+    // Note: user/structures endpoint does not exist in Screeps API
+    // Structure data can be obtained from getUserRooms() or getRoomObjects() instead
     async getUserStructures() {
-        try {
-            const structures = await this.request("user/structures").catch(() => null);
-            if (structures) {
-                console.log('Structures from user/structures:', structures);
-                return structures;
-            }
-            return null;
-        } catch (error) {
-            console.warn('Failed to get structures data:', error);
-            return null;
-        }
+        // Deprecated: This endpoint does not exist in the Screeps API and causes 404 errors
+        console.warn('getUserStructures() is deprecated - use getUserRooms() or getRoomObjects() instead');
+        return null;
     }
 
 
@@ -455,22 +570,21 @@ class ScreepsAPI {
             console.log('Fetching game stats...');
             
             // Hole alle verfügbaren Daten parallel (inklusive Memory für CPU-Daten)
-            const [userInfo, rooms, overview, userStats, userCreeps, userStructures, memory] = await Promise.all([
+            // Note: user/structures endpoint does not exist in Screeps API (causes 404)
+            const [userInfo, rooms, overview, userStats, userCreeps, memory] = await Promise.all([
                 this.getUserInfo(),
                 this.getUserRooms(),
                 this.getOverview().catch(e => { console.warn('Overview API failed:', e); return null; }),
                 this.getUserStats().catch(e => { console.warn('User stats API failed:', e); return null; }),
                 this.getUserCreeps().catch(e => { console.warn('User creeps API failed:', e); return null; }),
-                this.getUserStructures().catch(e => { console.warn('User structures API failed:', e); return null; }),
                 this.getMemory().catch(e => { console.warn('Memory API failed:', e); return null; })
             ]);
-            
+
             console.log('User info:', userInfo);
             console.log('Rooms data:', rooms);
             console.log('Overview data:', overview);
             console.log('User stats:', userStats);
             console.log('User creeps:', userCreeps);
-            console.log('User structures:', userStructures);
             console.log('Memory data:', memory);
             
             let totalEnergy = 0;
