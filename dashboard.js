@@ -1415,8 +1415,12 @@ class ScreepsDashboard {
     }
 
     async refreshRoomData() {
-        if (this.roomVisualization.selectedRoom) {
-            await this.selectRoom(this.roomVisualization.selectedRoom);
+        const selectedRoom = this.roomVisualization.selectedRoom;
+        if (selectedRoom && selectedRoom !== '' && selectedRoom !== 'undefined' && selectedRoom !== 'null') {
+            console.log(`Refreshing room data for: ${selectedRoom}`);
+            await this.selectRoom(selectedRoom);
+        } else {
+            console.warn('Cannot refresh: No valid room selected');
         }
     }
 
