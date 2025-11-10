@@ -1083,9 +1083,31 @@ class ScreepsDashboard {
     drawTerrain(ctx, terrain, cellSize) {
         // Initialize terrain grid (all plain by default)
         const terrainGrid = new Array(2500).fill(0);
-        
-        // If terrain is an array of objects (from API), convert it
-        if (Array.isArray(terrain) && terrain.length > 0 && terrain[0].type) {
+
+        // Process terrain data based on its format
+        if (typeof terrain === 'string') {
+            // Screeps API returns terrain as string (2500 chars for 50x50 grid)
+            // Each character represents terrain value directly
+            console.log('Processing terrain string, length:', terrain.length);
+            for (let i = 0; i < Math.min(terrain.length, 2500); i++) {
+                // Parse character to number (0=plain, 1=wall, 2=swamp in some formats)
+                // But internal representation uses bit flags: 1=swamp, 2=wall
+                const char = terrain[i];
+                const value = parseInt(char);
+
+                if (value === 1) {
+                    // Wall
+                    terrainGrid[i] = 2;
+                } else if (value === 2) {
+                    // Swamp
+                    terrainGrid[i] = 1;
+                } else {
+                    // Plain or unknown
+                    terrainGrid[i] = 0;
+                }
+            }
+        } else if (Array.isArray(terrain) && terrain.length > 0 && terrain[0]?.type) {
+            // If terrain is an array of objects (alternative API format)
             terrain.forEach(cell => {
                 const index = cell.y * 50 + cell.x;
                 if (cell.type === 'swamp') {
@@ -1095,24 +1117,28 @@ class ScreepsDashboard {
                 }
             });
         } else if (Array.isArray(terrain) && terrain.length === 2500) {
-            // If terrain is already a numeric array, use it directly
+            // If terrain is already a numeric array
             terrain.forEach((value, index) => {
-                terrainGrid[index] = value;
+                terrainGrid[index] = typeof value === 'number' ? value : parseInt(value) || 0;
             });
         }
-        
+
         // Draw the terrain grid
         for (let y = 0; y < 50; y++) {
             for (let x = 0; x < 50; x++) {
                 const terrainType = terrainGrid[y * 50 + x];
-                let color = '#2a2a2a'; // Plain
-                
-                if (terrainType === 1 || terrainType & 1) color = '#8BC34A'; // Swamp
-                if (terrainType === 2 || terrainType & 2) color = '#333'; // Wall
-                
+                let color = '#2a2a2a'; // Plain (0)
+
+                // Check terrain type with proper priority (walls before swamps)
+                if (terrainType & 2) {
+                    color = '#333'; // Wall
+                } else if (terrainType & 1) {
+                    color = '#8BC34A'; // Swamp
+                }
+
                 ctx.fillStyle = color;
                 ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
-                
+
                 // Add a subtle border to make terrain more visible
                 ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
                 ctx.lineWidth = 0.5;
@@ -1143,25 +1169,42 @@ class ScreepsDashboard {
             nuker: '#F44336',
             factory: '#607D8B'
         };
-        
+
         objects.forEach(obj => {
+            // Extract position - handle different API formats
+            let x, y;
             if (obj.x !== undefined && obj.y !== undefined) {
-                const color = colors[obj.type] || '#FFF';
-                
-                ctx.fillStyle = color;
-                ctx.fillRect(
-                    obj.x * cellSize + 1,
-                    obj.y * cellSize + 1,
-                    cellSize - 2,
-                    cellSize - 2
-                );
-                
-                // Add energy/health bars for certain objects
-                if (obj.type === 'spawn' || obj.type === 'extension') {
-                    this.drawEnergyBar(ctx, obj, cellSize);
-                } else if (obj.type === 'creep') {
-                    this.drawHealthBar(ctx, obj, cellSize);
-                }
+                x = obj.x;
+                y = obj.y;
+            } else if (obj.pos && obj.pos.x !== undefined && obj.pos.y !== undefined) {
+                x = obj.pos.x;
+                y = obj.pos.y;
+            } else {
+                return; // Skip objects without valid position
+            }
+
+            // Validate coordinates are within bounds
+            if (x < 0 || x >= 50 || y < 0 || y >= 50) {
+                console.warn('Object outside room bounds:', obj.type, x, y);
+                return;
+            }
+
+            const color = colors[obj.type] || '#FFF';
+
+            ctx.fillStyle = color;
+            ctx.fillRect(
+                x * cellSize + 1,
+                y * cellSize + 1,
+                cellSize - 2,
+                cellSize - 2
+            );
+
+            // Add energy/health bars for certain objects
+            const objWithPos = { ...obj, x, y };
+            if (obj.type === 'spawn' || obj.type === 'extension') {
+                this.drawEnergyBar(ctx, objWithPos, cellSize);
+            } else if (obj.type === 'creep') {
+                this.drawHealthBar(ctx, objWithPos, cellSize);
             }
         });
     }
