@@ -1431,6 +1431,29 @@ Check console for detailed data.
             document.body.appendChild(modal);
         }
 
+        // Debug function for room visualization
+        function debugRoomViz() {
+            if (!window.dashboard) {
+                console.error('❌ Dashboard not initialized');
+                return;
+            }
+            console.log('=== Room Visualization Debug ===');
+            console.log('Canvas:', window.dashboard.roomVisualization.canvas);
+            console.log('Context:', window.dashboard.roomVisualization.ctx);
+            console.log('Room Data:', window.dashboard.roomVisualization.roomData);
+            console.log('Selected Room:', document.getElementById('roomSelector')?.value);
+
+            if (window.dashboard.roomVisualization.roomData) {
+                const room = window.dashboard.roomVisualization.roomData;
+                console.log('Room Name:', room.name);
+                console.log('Terrain Type:', typeof room.terrain);
+                console.log('Terrain Length:', room.terrain?.length);
+                console.log('Objects Count:', room.objects?.length || 0);
+                console.log('First 100 chars of terrain:', room.terrain?.substring(0, 100));
+            }
+            console.log('=== End Debug ===');
+        }
+
         function setupFormHandlers() {
             console.log('Setting up form handlers...');
             
