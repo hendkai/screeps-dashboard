@@ -1,10 +1,29 @@
 class ScreepsAPI {
     constructor() {
-        // Direct connection to Screeps API (GitHub Pages compatible)
+        // Proxy URL (set this to your Vercel/Netlify deployment)
+        // Leave empty to use direct connection (requires CORS extension)
+        this.proxyUrl = localStorage.getItem("screeps_proxy_url") || "";
+
+        // Direct connection to Screeps API (fallback)
         this.baseUrl = "https://screeps.com/api/";
         this.token = null;
         this.isConnected = false;
         this.shard = null; // Will be auto-detected from user info
+    }
+
+    setProxyUrl(url) {
+        // Set proxy URL (e.g., "https://your-app.vercel.app/api/screeps-proxy")
+        this.proxyUrl = url;
+        localStorage.setItem("screeps_proxy_url", url);
+        console.log('Proxy URL set to:', url);
+    }
+
+    getProxyUrl() {
+        return this.proxyUrl;
+    }
+
+    useProxy() {
+        return !!this.proxyUrl && this.proxyUrl.length > 0;
     }
 
     setToken(token) {
@@ -57,6 +76,8 @@ class ScreepsAPI {
 
         // Add shard parameter if available and endpoint needs it
         let finalEndpoint = endpoint;
+        let shardParam = null;
+
         if (this.needsShardParameter(endpoint)) {
             // Ensure we have a shard before making the request
             if (!this.shard) {
@@ -77,8 +98,64 @@ class ScreepsAPI {
                 }
             }
 
+            shardParam = this.shard;
+        }
+
+        // Use proxy if configured, otherwise direct connection
+        if (this.useProxy()) {
+            return await this.requestViaProxy(finalEndpoint, shardParam, options);
+        } else {
+            return await this.requestDirect(finalEndpoint, shardParam, options);
+        }
+    }
+
+    async requestViaProxy(endpoint, shard, options = {}) {
+        const token = this.getToken();
+
+        // Build proxy URL with query parameters
+        let proxyUrl = this.proxyUrl;
+        const params = new URLSearchParams({ endpoint });
+        if (shard) params.append('shard', shard);
+        proxyUrl += '?' + params.toString();
+
+        const headers = {
+            "X-Token": token,
+            "Content-Type": "application/json",
+            ...options.headers
+        };
+
+        try {
+            console.log(`📡 Proxy request: ${endpoint}${shard ? ' (shard: ' + shard + ')' : ''}`);
+
+            const response = await fetch(proxyUrl, {
+                ...options,
+                headers,
+            });
+
+            if (!response.ok) {
+                throw new Error(`Proxy Error: ${response.status} ${response.statusText}`);
+            }
+
+            const data = await response.json();
+            if (data.error) {
+                throw new Error(data.error);
+            }
+
+            return data;
+        } catch (error) {
+            console.error("Proxy request failed:", error);
+            throw error;
+        }
+    }
+
+    async requestDirect(endpoint, shard, options = {}) {
+        const token = this.getToken();
+
+        // Add shard to endpoint if needed
+        let finalEndpoint = endpoint;
+        if (shard) {
             const separator = endpoint.includes('?') ? '&' : '?';
-            finalEndpoint = `${endpoint}${separator}shard=${this.shard}`;
+            finalEndpoint = `${endpoint}${separator}shard=${shard}`;
         }
 
         const url = this.baseUrl + finalEndpoint;
@@ -89,6 +166,8 @@ class ScreepsAPI {
         };
 
         try {
+            console.log(`🌐 Direct request: ${finalEndpoint}`);
+
             const response = await fetch(url, {
                 ...options,
                 headers,
@@ -107,11 +186,11 @@ class ScreepsAPI {
 
             return data;
         } catch (error) {
-            console.error("API Request failed:", error);
+            console.error("Direct API request failed:", error);
 
             // Handle CORS errors with helpful message
             if (error.message.includes('NetworkError') || error.message.includes('CORS') || error.message.includes('Failed to fetch')) {
-                throw new Error('CORS-Problem: Direkte API-Anfragen blockiert. Lösung: Installiere eine CORS-Browser-Extension (z.B. "CORS Unblock" für Chrome oder "CORS Everywhere" für Firefox) oder verwende einen anderen Browser.');
+                throw new Error('CORS-Problem: Direkte API-Anfragen blockiert. Lösung: (1) Deploy Proxy zu Vercel/Netlify und konfiguriere Proxy-URL, ODER (2) Installiere CORS-Browser-Extension.');
             }
 
             throw error;

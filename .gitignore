@@ -51,9 +51,11 @@ ENV/
 env.bak/
 venv.bak/
 
-# Proxy scripts (no longer needed)
-*proxy*
-start-*.sh
+# Old proxy scripts (no longer needed)
+start-*proxy*.sh
+
+# But keep the new serverless proxy
+!api/screeps-proxy.js
 
 # Environment variables
 .env
