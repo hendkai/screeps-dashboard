@@ -1,104 +1,108 @@
-# Screeps Dashboard für GitHub Pages
+# Screeps Dashboard for GitHub Pages
 
-Ein modernes Dashboard für das Screeps-Spiel, optimiert für das Hosting auf GitHub Pages.
+A modern dashboard for the Screeps game, optimized for hosting on GitHub Pages.
 
 ## 🚀 Features
 
-- **Direkte API-Kommunikation**: Funktioniert ohne Server, perfekt für GitHub Pages
-- **Echtzeit-Statistiken**: Energie, CPU, Creeps, Räume
-- **Interaktive Charts**: Verlaufsgrafiken für wichtige Metriken
-- **Responsive Design**: Funktioniert auf Desktop und Mobile
-- **Proxy-Modus**: Optional für lokale Entwicklung
+- **Direct API communication**: Works without a server, perfect for GitHub Pages
+- **Real-time statistics**: Energy, CPU, creeps, rooms
+- **Interactive charts**: Historical charts for important metrics
+- **Responsive design**: Works on desktop and mobile
+- **Proxy mode**: Optional for local development
 
 ## 📦 GitHub Pages Setup
 
-1. **Repository erstellen**: Erstelle ein neues GitHub Repository
-2. **Dateien hochladen**: Lade alle Dashboard-Dateien in das Repository hoch
-3. **GitHub Pages aktivieren**: 
-   - Gehe zu Settings → Pages
-   - Wähle "Deploy from a branch"
-   - Wähle "main" branch und "/ (root)"
-4. **Fertig**: Dein Dashboard ist unter `https://username.github.io/repository-name` verfügbar
+1. **Create a repository**: Create a new GitHub repository
+2. **Upload files**: Upload all dashboard files to the repository
+3. **Enable GitHub Pages**:
+   - Go to Settings → Pages
+   - Select "Deploy from a branch"
+   - Select the "main" branch and "/ (root)"
+4. **Done**: Your dashboard will be available at `https://username.github.io/repository-name`
 
-## 🔧 Konfiguration
+## 🔧 Configuration
 
-1. **API Token besorgen**:
-   - Gehe zu https://screeps.com/
-   - Logge dich ein und gehe zu Account → Settings
-   - Erstelle einen neuen API Token
+1. **Get an API token**:
+   - Go to https://screeps.com/
+   - Log in and go to Account → Settings
+   - Create a new API token
 
-2. **Dashboard konfigurieren**:
-   - Öffne das Dashboard
-   - Klicke auf "Konfiguration"
-   - Gib deinen API Token ein
-   - Speichere die Einstellungen
+2. **Configure the dashboard**:
+   - Open the dashboard
+   - Click "Configuration"
+   - Enter your API token
+   - Save the settings
 
-## 🌐 CORS-Behandlung
+## 🌐 CORS Handling
 
-Das Dashboard verwendet standardmäßig den **direkten Modus**, der versucht, direkt mit der Screeps API zu kommunizieren. Bei CORS-Problemen:
+By default, the dashboard uses **direct mode**, which attempts to communicate directly with the Screeps API. If you encounter CORS problems:
 
-### Lösung 1: Browser-Extension
-Installiere eine CORS-Extension für deinen Browser:
-- **Chrome**: "CORS Unblock" oder "Disable CORS"
+### Solution 1: Browser Extension
+
+Install a CORS extension for your browser:
+- **Chrome**: "CORS Unblock" or "Disable CORS"
 - **Firefox**: "CORS Everywhere"
 
-### Lösung 2: Proxy-Modus (nur lokal)
-Für lokale Entwicklung kannst du den Proxy-Modus verwenden:
+### Solution 2: Proxy Mode (local only)
+
+For local development, you can use proxy mode:
 
 ```bash
-# Im Dashboard-Verzeichnis
+# In the dashboard directory
 python3 proxy-server.py
 ```
 
-Dann klicke im Dashboard auf "Proxy-Modus".
+Then click "Proxy Mode" in the dashboard.
 
-## 📂 Projektstruktur
+## 📂 Project Structure
 
 ```
 screeps-dashboard/
-├── index.html              # Haupt-HTML-Datei
-├── screeps-api.js          # API-Kommunikation
-├── dashboard.js            # Dashboard-Logik
-├── proxy-server.py         # Optional: CORS-Proxy für lokale Entwicklung
-├── start-proxy.sh          # Script zum Starten des Proxys
-└── README.md              # Diese Datei
+├── index.html              # Main HTML file
+├── screeps-api.js          # API communication
+├── dashboard.js            # Dashboard logic
+├── proxy-server.py         # Optional: CORS proxy for local development
+├── start-proxy.sh          # Script to start the proxy
+└── README.md               # This file
 ```
 
-## 🔨 Lokale Entwicklung
+## 🔨 Local Development
 
 ```bash
-# Repository klonen
+# Clone the repository
 git clone https://github.com/username/screeps-dashboard.git
 cd screeps-dashboard
 
-# Option 1: Direkt öffnen
-# Öffne index.html in deinem Browser
+# Option 1: Open directly
+# Open index.html in your browser
 
-# Option 2: Mit lokalem Server
+# Option 2: Use a local server
 python3 -m http.server 8080
-# Dann öffne http://localhost:8080
+# Then open http://localhost:8080
 
-# Option 3: Mit CORS-Proxy
+# Option 3: Use the CORS proxy
 python3 proxy-server.py
-# Dann aktiviere den Proxy-Modus im Dashboard
+# Then activate proxy mode in the dashboard
 ```
 
-## 🛠️ Anpassungen
+## 🛠️ Customization
 
-### Eigene Styles
-Bearbeite die CSS-Variablen in `index.html`:
+### Custom Styles
+
+Edit the CSS variables in `index.html`:
 
 ```css
 :root {
-    --screeps-green: #00ff88;  /* Hauptfarbe */
-    --screeps-blue: #4ecdc4;   /* Akzentfarbe */
-    --dark-bg: #1a1a1a;       /* Hintergrund */
-    --card-bg: #2a2a2a;       /* Kartenfarbe */
+    --screeps-green: #00ff88;  /* Primary color */
+    --screeps-blue: #4ecdc4;   /* Accent color */
+    --dark-bg: #1a1a1a;        /* Background */
+    --card-bg: #2a2a2a;        /* Card color */
 }
 ```
 
-### Weitere API-Endpunkte
-Erweitere `screeps-api.js` um zusätzliche Funktionen:
+### Additional API Endpoints
+
+Extend `screeps-api.js` with additional functions:
 
 ```javascript
 async getMarketOrders() {
@@ -106,32 +110,35 @@ async getMarketOrders() {
 }
 ```
 
-## 🚨 Fehlerbehebung
+## 🚨 Troubleshooting
 
-### "CORS Error" 
-- Installiere eine Browser-Extension zur CORS-Deaktivierung
-- Verwende den Proxy-Modus für lokale Entwicklung
-- Prüfe, ob dein API Token korrekt ist
+### "CORS Error"
 
-### "API Token nicht gesetzt"
-- Klicke auf "Konfiguration" und gib deinen Token ein
-- Überprüfe den Token auf der Screeps-Website
+- Install a browser extension to disable CORS
+- Use proxy mode for local development
+- Check that your API token is correct
 
-### "Proxy-Server nicht erreichbar"
-- Stelle sicher, dass der Proxy läuft: `python3 proxy-server.py`
-- Wechsle zum direkten Modus für GitHub Pages
+### "API Token Not Set"
 
-## 📄 Lizenz
+- Click "Configuration" and enter your token
+- Check the token on the Screeps website
 
-MIT License - siehe GitHub Repository für Details.
+### "Proxy Server Unreachable"
 
-## 🤝 Beitragen
+- Make sure the proxy is running: `python3 proxy-server.py`
+- Switch to direct mode for GitHub Pages
 
-1. Fork das Repository
-2. Erstelle einen Feature-Branch
-3. Committe deine Änderungen
-4. Erstelle einen Pull Request
+## 📄 License
+
+MIT License - see the GitHub repository for details.
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Commit your changes
+4. Create a pull request
 
 ## 📧 Support
 
-Bei Fragen oder Problemen erstelle ein Issue im GitHub Repository. 
+If you have questions or problems, create an issue in the GitHub repository.
